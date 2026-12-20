@@ -6,7 +6,6 @@ package com.ybblab.ddremote
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.IpPrefix
 import android.os.SystemClock
 import android.util.Log
 import org.json.JSONArray
@@ -116,7 +115,7 @@ class RemoteHttpServer(
     @Volatile private var sslContext: SSLContext? = null
     private val lan = AtomicReference<LanListener?>()
     private val lanHandshakeSlots = Semaphore(8)
-    private class LanListener(val socket: SSLServerSocket, val subnet: IpPrefix) {
+    private class LanListener(val socket: SSLServerSocket, val subnet: Ipv4Subnet) {
         val clients = ConcurrentHashMap.newKeySet<Socket>()
     }
     @Volatile private var running = false
@@ -657,7 +656,7 @@ class RemoteHttpServer(
 
     internal fun isRunning() = running
 
-    @Synchronized internal fun openLan(address: Inet4Address, subnet: IpPrefix): Boolean {
+    @Synchronized internal fun openLan(address: Inet4Address, subnet: Ipv4Subnet): Boolean {
         if (!running || !address.isSiteLocalAddress || !subnet.contains(address)) return false
         closeLan()
         val tls = sslContext ?: return false

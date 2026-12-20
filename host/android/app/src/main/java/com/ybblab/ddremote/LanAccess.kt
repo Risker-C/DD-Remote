@@ -5,7 +5,6 @@ package com.ybblab.ddremote
 
 import android.content.Context
 import android.net.ConnectivityManager
-import android.net.IpPrefix
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -55,7 +54,7 @@ internal class LanAccess(private val context: Context) {
     private var blocked = false
     private var server: RemoteHttpServer? = null
     private var registration: NsdManager.RegistrationListener? = null
-    private var binding: Pair<Inet4Address, IpPrefix>? = null
+    private var binding: Pair<Inet4Address, Ipv4Subnet>? = null
     private val expirePending = Runnable { setEnabled(false) }
 
     init {
@@ -213,15 +212,48 @@ internal class LanAccess(private val context: Context) {
         return Fingerprint(prefix.toString(), gateway, dhcp, dns, domains)
     }
 
-    private fun address(properties: LinkProperties?): Pair<Inet4Address, IpPrefix>? {
+    private fun address(properties: LinkProperties?): Pair<Inet4Address, Ipv4Subnet>? {
         val link = properties?.linkAddresses?.firstOrNull {
             val ip = it.address
             ip is Inet4Address && ip.isSiteLocalAddress && !ip.isLoopbackAddress && it.prefixLength in 1..30
         } ?: return null
-        return (link.address as Inet4Address) to IpPrefix(link.address, link.prefixLength)
+        val addr = link.address as Inet4Address
+        return addr to Ipv4Subnet.of(addr, link.prefixLength)
     }
 
     private companion object {
         const val WIFI_REATTACH_GRACE_MS = 30_000L
+    }
+}
+
+internal data class Ipv4Subnet(val network: Int, val prefixLength: Int) {
+    private val mask: Int = if (prefixLength == 0) 0 else (-1 shl (32 - prefixLength))
+
+    fun contains(address: java.net.InetAddress): Boolean {
+        val v4 = address as? Inet4Address ?: return false
+        return (toInt(v4) and mask) == network
+    }
+
+    override fun toString(): String {
+        val b0 = (network ushr 24) and 0xff
+        val b1 = (network ushr 16) and 0xff
+        val b2 = (network ushr 8) and 0xff
+        val b3 = network and 0xff
+        return "$b0.$b1.$b2.$b3/$prefixLength"
+    }
+
+    companion object {
+        fun of(address: Inet4Address, prefixLength: Int): Ipv4Subnet {
+            val mask = if (prefixLength == 0) 0 else (-1 shl (32 - prefixLength))
+            return Ipv4Subnet(toInt(address) and mask, prefixLength)
+        }
+
+        private fun toInt(address: Inet4Address): Int {
+            val b = address.address
+            return ((b[0].toInt() and 0xff) shl 24) or
+                ((b[1].toInt() and 0xff) shl 16) or
+                ((b[2].toInt() and 0xff) shl 8) or
+                (b[3].toInt() and 0xff)
+        }
     }
 }

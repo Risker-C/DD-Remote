@@ -112,7 +112,19 @@ internal class HostUpdates(context: Context) {
                         when (connection.responseCode) {
                             404 -> HostUpdateState(UpdateStatus.NO_RELEASE)
                             200 -> {
-                                val bytes = connection.inputStream.use { it.readNBytes(MAX_MANIFEST + 1) }
+                                val bytes = connection.inputStream.use { stream ->
+                                    val limit = MAX_MANIFEST + 1
+                                    val out = java.io.ByteArrayOutputStream(minOf(limit, 4096))
+                                    val buf = ByteArray(minOf(limit, 4096))
+                                    var remaining = limit
+                                    while (remaining > 0) {
+                                        val n = stream.read(buf, 0, minOf(buf.size, remaining))
+                                        if (n < 0) break
+                                        out.write(buf, 0, n)
+                                        remaining -= n
+                                    }
+                                    out.toByteArray()
+                                }
                                 if (bytes.size > MAX_MANIFEST) HostUpdateState(UpdateStatus.INVALID)
                                 else bytes.toString(Charsets.UTF_8).let {
                                     readManifest(it).also { result -> if (result.status != UpdateStatus.INVALID) body = it }

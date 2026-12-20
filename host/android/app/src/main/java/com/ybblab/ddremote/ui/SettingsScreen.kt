@@ -140,6 +140,7 @@ internal val APP_LANGUAGES = listOf(
 )
 
 internal fun currentLanguageTag(context: Context): String {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return ""
     val locales = context.getSystemService(LocaleManager::class.java)?.applicationLocales
     if (locales == null || locales.isEmpty) return ""
     val tag = locales.toLanguageTags()
@@ -151,6 +152,7 @@ internal fun currentLanguageTag(context: Context): String {
 }
 
 internal fun setLanguageTag(context: Context, tag: String) {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return
     val lm = context.getSystemService(LocaleManager::class.java) ?: return
     lm.applicationLocales = if (tag.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag)
 }

@@ -536,7 +536,7 @@ final class VirtualDisplayController {
             throw new IllegalStateException("command timed out");
         }
         try (InputStream input = process.getInputStream()) {
-            return new String(input.readNBytes(32_768), StandardCharsets.UTF_8);
+            return new String(PlatformCompat.readUpTo(input, 32_768), StandardCharsets.UTF_8);
         }
     }
 
@@ -947,7 +947,7 @@ final class VirtualDisplayController {
         }
         String output;
         try (InputStream input = process.getInputStream()) {
-            output = new String(input.readNBytes(8192), StandardCharsets.UTF_8);
+            output = new String(PlatformCompat.readUpTo(input, 8192), StandardCharsets.UTF_8);
         }
         int exit = process.exitValue();
         boolean ok = exit == 0 && !output.contains("Error:");

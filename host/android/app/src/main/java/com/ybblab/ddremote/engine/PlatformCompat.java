@@ -5,6 +5,9 @@ package com.ybblab.ddremote.engine;
 
 import android.hardware.display.DisplayManager;
 import android.os.Build;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 
 /** Framework virtual display flags and capability checks across Android 12+. */
 final class PlatformCompat {
@@ -43,5 +46,19 @@ final class PlatformCompat {
      */
     static int virtualDeviceDisplayFlags(int sdk) {
         return virtualDisplayFlags(sdk) & ~OWN_DISPLAY_GROUP;
+    }
+
+    /** Android 12 (API 31) compatible equivalent of InputStream.readNBytes(int) (added in API 33). */
+    static byte[] readUpTo(InputStream input, int maxBytes) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(maxBytes, 4096));
+        byte[] buf = new byte[Math.min(maxBytes, 4096)];
+        int remaining = maxBytes;
+        while (remaining > 0) {
+            int n = input.read(buf, 0, Math.min(buf.length, remaining));
+            if (n < 0) break;
+            out.write(buf, 0, n);
+            remaining -= n;
+        }
+        return out.toByteArray();
     }
 }
