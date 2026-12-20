@@ -92,7 +92,6 @@ final class AudioStreamer implements AutoCloseable {
     private String desiredCodec = "opus";
     private Map<String, Integer> attemptedScope = Map.of();
     private volatile State currentState = new State(false, 0, "opus", SAMPLE_RATE, CHANNELS, "none", "");
-    private int savedSpeakerVolume = -1;
 
     private Object audioPolicy;
     private AudioManager audioManager;
@@ -447,18 +446,6 @@ final class AudioStreamer implements AutoCloseable {
      */
     @SuppressLint("MissingPermission")
     private CaptureBackend openRemoteSubmix() throws Exception {
-        AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-        if (am != null && savedSpeakerVolume < 0) {
-            try {
-                int current = am.getStreamVolume(AudioManager.STREAM_MUSIC);
-                savedSpeakerVolume = current;
-                if (current > 0) {
-                    am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0);
-                }
-            } catch (Throwable ignored) {
-                savedSpeakerVolume = -1;
-            }
-        }
         AudioAttributes.Builder attributes = new AudioAttributes.Builder();
         AudioAttributes.Builder.class.getMethod("setInternalCapturePreset", int.class)
                 .invoke(attributes, MediaRecorder.AudioSource.REMOTE_SUBMIX);
@@ -477,21 +464,9 @@ final class AudioStreamer implements AutoCloseable {
         AudioRecord sink = builder.build();
         if (sink.getState() != AudioRecord.STATE_INITIALIZED) {
             sink.release();
-            restoreSpeakerVolumeQuietly();
             throw new IllegalStateException("REMOTE_SUBMIX sink uninitialized");
         }
         return new CaptureBackend(null, null, sink);
-    }
-
-    private void restoreSpeakerVolumeQuietly() {
-        int saved = savedSpeakerVolume;
-        savedSpeakerVolume = -1;
-        if (saved < 0) return;
-        try {
-            AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-            if (am != null) am.setStreamVolume(AudioManager.STREAM_MUSIC, saved, 0);
-        } catch (Throwable ignored) {
-        }
     }
 
     private synchronized void stopLocked(String error) {
@@ -532,7 +507,6 @@ final class AudioStreamer implements AutoCloseable {
         audioPolicy = null;
         audioManager = null;
         if (pol != null && am != null) unregisterPolicyQuietly(am, pol);
-        restoreSpeakerVolumeQuietly();
 
         if (wasActive || !error.isEmpty() || !currentState.error.isEmpty()) {
             publishState(new State(false, streamSeq, desiredCodec,
