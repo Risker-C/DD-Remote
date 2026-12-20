@@ -1694,16 +1694,26 @@ final class VirtualDisplayController {
 
     private static volatile Object cachedInputManager;
     private static volatile Method cachedInjectMethod;
+    private static volatile boolean cachedInjectHasUid;
 
     private static void resolveInputInjector() throws Exception {
         if (cachedInputManager != null && cachedInjectMethod != null) return;
         Class<?> inputManagerClass = Class.forName(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                 ? "android.hardware.input.InputManagerGlobal" : "android.hardware.input.InputManager");
         Object manager = inputManagerClass.getDeclaredMethod("getInstance").invoke(null);
-        // Scopes injection to the verified foreground package UID.
-        Method inject = inputManagerClass.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class, int.class);
+        // Scopes injection to the verified foreground package UID on Android 13+, falling back to 2-arg on Android 12.
+        Method inject;
+        boolean hasUid;
+        try {
+            inject = inputManagerClass.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class, int.class);
+            hasUid = true;
+        } catch (NoSuchMethodException ignored) {
+            inject = inputManagerClass.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
+            hasUid = false;
+        }
         inject.setAccessible(true);
         cachedInputManager = manager;
+        cachedInjectHasUid = hasUid;
         cachedInjectMethod = inject;
     }
 
@@ -1711,7 +1721,9 @@ final class VirtualDisplayController {
         if (inputUid < 0) return false;
         resolveInputInjector();
         try {
-            Object result = cachedInjectMethod.invoke(cachedInputManager, event, mode, inputUid);
+            Object result = cachedInjectHasUid
+                    ? cachedInjectMethod.invoke(cachedInputManager, event, mode, inputUid)
+                    : cachedInjectMethod.invoke(cachedInputManager, event, mode);
             return !(result instanceof Boolean) || ((Boolean) result);
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof SecurityException) {
