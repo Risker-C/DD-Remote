@@ -126,7 +126,7 @@ fun AccessContent(
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
     }
     val notifications = remember(refresh) {
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        !com.ybblab.ddremote.NotificationGate.needsPermission(context)
     }
     val developer = remember(refresh) { isDeveloperOptionsEnabled(context) }
     val batteryUnrestricted = remember(refresh) { isBatteryUnrestricted(context) }

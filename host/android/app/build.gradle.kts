@@ -13,7 +13,7 @@ android {
     ndkVersion = "28.2.13676358"
     defaultConfig {
         applicationId = "com.ybblab.ddremote"
-        minSdk = 33
+        minSdk = 31
         resourceConfigurations += listOf("en", "zh")
         targetSdk = 35
         versionCode = 8

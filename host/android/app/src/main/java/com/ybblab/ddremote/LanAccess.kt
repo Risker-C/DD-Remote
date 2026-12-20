@@ -176,7 +176,8 @@ internal class LanAccess(private val context: Context) {
             }
             // Registering on one network needs Android 14, or Android 13 with SDK extension 3.
             val scoped = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
-                SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) >= 3
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) >= 3)
             val service = NsdServiceInfo().apply {
                 serviceName = "DD-Remote " + UUID.randomUUID().toString().take(6)
                 serviceType = "_ddremote._tcp."

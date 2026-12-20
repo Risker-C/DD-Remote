@@ -83,6 +83,10 @@ func main() {
 	// Tailscale may also cache the tailnet's device list on disk in the clear; keep it in memory only (an
 	// existing cache is deleted).
 	envknob.Setenv("TS_USE_CACHED_NETMAP", "false")
+	// Android 12 / HarmonyOS may not expose a writable default logs dir for tailscale.com/logpolicy.LogsDir.
+	logsDir := filepath.Join(*dir, "logs")
+	_ = os.MkdirAll(logsDir, 0700)
+	_ = os.Setenv("TS_LOGS_DIR", logsDir)
 
 	// The app's first line carries the keys, before anything touches the state: the 32-byte key that seals the
 	// Tailscale state (the app keeps it wrapped by Android Keystore) and the loopback bridge secret.

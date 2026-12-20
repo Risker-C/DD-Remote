@@ -233,7 +233,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pair() {
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        if (NotificationGate.needsPermission(this)) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             beginPairing()

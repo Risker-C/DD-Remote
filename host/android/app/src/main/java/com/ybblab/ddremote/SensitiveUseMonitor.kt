@@ -90,7 +90,13 @@ class SensitiveUseMonitor(private val context: Context, private val log: Connect
 
     private fun label(packageName: String): String = runCatching {
         val pm = context.packageManager
-        pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0)).loadLabel(pm).toString()
+        val appInfo = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getApplicationInfo(packageName, 0)
+        }
+        appInfo.loadLabel(pm).toString()
     }.getOrDefault(packageName).ifBlank { packageName }
 
     companion object {
