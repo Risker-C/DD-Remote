@@ -1390,6 +1390,7 @@ final class VirtualDisplayController {
 
     private synchronized boolean releaseDisplay() {
         releaseWakeLock();
+        restorePhysicalScreenPower();
         lastInteractiveAtMs = 0L;
         lastSurfaceRecoveryAtMs = -SURFACE_RECOVERY_INTERVAL_MS;
         try {
@@ -1456,6 +1457,13 @@ final class VirtualDisplayController {
         try {
             Object pm = resolveContext().getSystemService(Context.POWER_SERVICE);
             if (!hasIndependentDisplayGroup()) {
+                // On Android 12 (shared DisplayGroup 0), keep the system awake so the virtual display stays
+                // interactive, and power off only the physical OLED panel via SurfaceControl (like scrcpy).
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    keepSharedDisplayAwakeAndBlankPhysical(pm, forceWake);
+                    lastInteractiveAtMs = SystemClock.uptimeMillis();
+                    return isVirtualDisplayOn();
+                }
                 releaseWakeLock();
                 // A shared power group can report the physical screen's state even while the virtual
                 // display stays on. Only try input on that virtual display and let Android dispatch it.
@@ -1552,6 +1560,62 @@ final class VirtualDisplayController {
             }
         } catch (Throwable ignored) {
             wakeLock = null;
+        }
+    }
+
+    private volatile boolean physicalScreenBlanked;
+
+    private void keepSharedDisplayAwakeAndBlankPhysical(Object pm, boolean forceWake) {
+        try {
+            if (pm != null) {
+                if (wakeLock == null) {
+                    Method newWakeLock = pm.getClass().getMethod("newWakeLock", int.class, String.class);
+                    Object lock = newWakeLock.invoke(pm, SCREEN_BRIGHT_WAKE_LOCK | ACQUIRE_CAUSES_WAKEUP, WAKE_LOCK_TAG);
+                    if (lock != null) {
+                        lock.getClass().getMethod("setReferenceCounted", boolean.class).invoke(lock, false);
+                        wakeLock = lock;
+                    }
+                }
+                if (wakeLock != null) {
+                    wakeLock.getClass().getMethod("acquire", long.class).invoke(wakeLock, WAKE_LOCK_TIMEOUT_MS);
+                }
+                boolean interactive = false;
+                try {
+                    interactive = (Boolean) pm.getClass().getMethod("isInteractive").invoke(pm);
+                } catch (Throwable ignored) {}
+                if (forceWake || !interactive) {
+                    try {
+                        pm.getClass().getMethod("wakeUp", long.class, int.class, String.class)
+                                .invoke(pm, SystemClock.uptimeMillis(), 2, WAKE_LOCK_TAG);
+                    } catch (Throwable ignored) {}
+                }
+            }
+            if (setPhysicalDisplayPowerMode(0)) {
+                physicalScreenBlanked = true;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "keepSharedDisplayAwakeAndBlankPhysical failed: " + safeMessage(t));
+        }
+    }
+
+    private void restorePhysicalScreenPower() {
+        if (!physicalScreenBlanked) return;
+        physicalScreenBlanked = false;
+        setPhysicalDisplayPowerMode(2);
+    }
+
+    private static boolean setPhysicalDisplayPowerMode(int mode) {
+        try {
+            Class<?> sc = Class.forName("android.view.SurfaceControl");
+            long[] ids = (long[]) sc.getMethod("getPhysicalDisplayIds").invoke(null);
+            if (ids == null || ids.length == 0) return false;
+            IBinder token = (IBinder) sc.getMethod("getPhysicalDisplayToken", long.class).invoke(null, ids[0]);
+            if (token == null) return false;
+            sc.getMethod("setDisplayPowerMode", IBinder.class, int.class).invoke(null, token, mode);
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "setPhysicalDisplayPowerMode(" + mode + ") failed: " + safeMessage(t));
+            return false;
         }
     }
 
