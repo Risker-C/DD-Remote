@@ -29,11 +29,12 @@ final class PlatformCompat {
 
     static int virtualDisplayFlags(int sdk) {
         // OWN_CONTENT_ONLY blocks physical-screen mirroring; DESTROY_CONTENT_ON_REMOVAL keeps tasks from moving to display 0.
-        // TRUSTED and OWN_DISPLAY_GROUP keep the virtual display running while the physical screen is off (Android 12+);
-        // ALWAYS_UNLOCKED (Android 13+) keeps it unlocked even when Keyguard is locked.
+        // TRUSTED, OWN_DISPLAY_GROUP and ALWAYS_UNLOCKED require ADD_TRUSTED_DISPLAY, which shell (UID 2000) only holds on Android 13+.
         int flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC | OWN_CONTENT_ONLY | SUPPORTS_TOUCH
-                | DESTROY_CONTENT_ON_REMOVAL | TRUSTED | OWN_DISPLAY_GROUP;
-        if (sdk >= Build.VERSION_CODES.TIRAMISU) flags |= ALWAYS_UNLOCKED;
+                | DESTROY_CONTENT_ON_REMOVAL;
+        if (sdk >= Build.VERSION_CODES.TIRAMISU) {
+            flags |= TRUSTED | OWN_DISPLAY_GROUP | ALWAYS_UNLOCKED;
+        }
         // Android binds a keyboard only to the globally focused display, so a tap here may take the focus.
         if (hasOwnDisplayFocus(sdk)) flags |= OWN_FOCUS;
         return flags;
