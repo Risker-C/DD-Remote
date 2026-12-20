@@ -160,11 +160,16 @@ final class AudioStreamer implements AutoCloseable {
         CaptureBackend backend;
         try {
             backend = openAudioPolicy(Set.copyOf(scope.values()));
-        } catch (Throwable error) {
-            Log.w(TAG, "AudioPolicy for the virtual space unavailable", error);
-            publishState(new State(false, id, requestedCodec, SAMPLE_RATE, CHANNELS, "none",
-                    error.getClass().getSimpleName() + ": " + safeMsg(error)));
-            return;
+        } catch (Throwable policyError) {
+            Log.w(TAG, "AudioPolicy unavailable, falling back to REMOTE_SUBMIX", policyError);
+            try {
+                backend = openRemoteSubmix();
+            } catch (Throwable submixError) {
+                Log.w(TAG, "REMOTE_SUBMIX audio capture unavailable", submixError);
+                publishState(new State(false, id, requestedCodec, SAMPLE_RATE, CHANNELS, "none",
+                        submixError.getClass().getSimpleName() + ": " + safeMsg(submixError)));
+                return;
+            }
         }
 
         String actualCodec = requestedCodec;
@@ -433,6 +438,35 @@ final class AudioStreamer implements AutoCloseable {
                 .setBufferSizeInBytes(bufferBytes);
         AudioRecord.Builder.class.getMethod("setAudioAttributes", AudioAttributes.class).invoke(sink, attributes.build());
         return sink.build();
+    }
+
+    /**
+     * Android 12 fallback when shell (UID 2000) lacks MODIFY_AUDIO_ROUTING for registerAudioPolicy
+     * but holds CAPTURE_AUDIO_OUTPUT: capture directly from REMOTE_SUBMIX (same path as scrcpy).
+     */
+    @SuppressLint("MissingPermission")
+    private CaptureBackend openRemoteSubmix() throws Exception {
+        AudioAttributes.Builder attributes = new AudioAttributes.Builder();
+        AudioAttributes.Builder.class.getMethod("setInternalCapturePreset", int.class)
+                .invoke(attributes, MediaRecorder.AudioSource.REMOTE_SUBMIX);
+        AudioFormat format = new AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(SAMPLE_RATE)
+                .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
+                .build();
+        int bufferBytes = Math.max(PCM_FRAME_BYTES * 2, AudioRecord.getMinBufferSize(SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT));
+        AudioRecord.Builder builder = new AudioRecord.Builder()
+                .setContext(context)
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(bufferBytes);
+        AudioRecord.Builder.class.getMethod("setAudioAttributes", AudioAttributes.class).invoke(builder, attributes.build());
+        AudioRecord sink = builder.build();
+        if (sink.getState() != AudioRecord.STATE_INITIALIZED) {
+            sink.release();
+            throw new IllegalStateException("REMOTE_SUBMIX sink uninitialized");
+        }
+        return new CaptureBackend(null, null, sink);
     }
 
     private synchronized void stopLocked(String error) {
